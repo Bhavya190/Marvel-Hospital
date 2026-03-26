@@ -1,0 +1,167 @@
+﻿generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = "postgresql://marvel_admin:marvel_secure_pass@127.0.0.1:5432/marvel_hospital?schema=public"
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  GYNECOLOGIST
+  ANESTHETIST
+  PEDIATRICIAN
+  SURGEON
+  NURSE
+  RECEPTIONIST
+  LAB_TECHNICIAN
+  RADIOLOGY_TECHNICIAN
+  PHARMACIST
+  ACCOUNTANT
+  PATIENT
+}
+
+enum ApptStatus {
+  BOOKED
+  CHECKED_IN
+  IN_CONSULTATION
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      Role     @default(RECEPTIONIST)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  appointments Appointment[] @relation("DoctorAppointments")
+  adminActions AuditLog[]
+}
+
+model Patient {
+  id           String   @id @default(uuid())
+  mrn          String   @unique // Medical Record Number
+  firstName    String
+  lastName     String
+  dob          DateTime
+  gender       String
+  phone        String
+  email        String?
+  bloodGroup   String?
+  address      String?
+  emergencyContact String?
+  
+  medicalHistory String? // JSON format or string
+  gynaeHistory   GynaeProfile?
+  
+  appointments   Appointment[]
+  visits        Visit[]
+  labTests      LabTest[]
+  invoices      Invoice[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model GynaeProfile {
+  id              String   @id @default(uuid())
+  patientId       String   @unique
+  patient         Patient  @relation(fields: [patientId], references: [id])
+  
+  lastMenstrualPeriod DateTime?
+  expectedDeliveryDate DateTime?
+  gravida         Int?
+  para            Int?
+  abortions       Int?
+  livingChildren  Int?
+  
+  obstetricNotes  String?
+  contraceptionHistory String?
+}
+
+model Appointment {
+  id          String     @id @default(uuid())
+  dateTime    DateTime
+  status      ApptStatus @default(BOOKED)
+  type        String // OPD, Surgery, Consult
+  
+  patientId   String
+  patient     Patient    @relation(fields: [patientId], references: [id])
+  
+  doctorId    String
+  doctor      User       @relation("DoctorAppointments", fields: [doctorId], references: [id])
+  
+  notes       String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Visit {
+  id          String   @id @default(uuid())
+  patientId   String
+  patient     Patient  @relation(fields: [patientId], references: [id])
+  
+  visitDate   DateTime @default(now())
+  vitals      String? // JSON: bp, weight, temp, pulse
+  clinicalNotes String?
+  diagnosis   String?
+  treatmentPlan String?
+  
+  type        String // OPD or IPD
+  bedId       String?
+  bed         Bed?     @relation(fields: [bedId], references: [id])
+}
+
+model Ward {
+  id        String   @id @default(uuid())
+  name      String
+  type      String // General, Private, ICU
+  beds      Bed[]
+}
+
+model Bed {
+  id        String   @id @default(uuid())
+  number    String
+  wardId    String
+  ward      Ward     @relation(fields: [wardId], references: [id])
+  status    String   @default("AVAILABLE") // AVAILABLE, OCCUPIED, MAINTENANCE
+  visits    Visit[]
+}
+
+model LabTest {
+  id          String   @id @default(uuid())
+  patientId   String
+  patient     Patient  @relation(fields: [patientId], references: [id])
+  
+  testName    String
+  status      String // ORDERED, SAMPLE_COLLECTED, RESULT_READY
+  result      String?
+  orderedAt   DateTime @default(now())
+  completedAt DateTime?
+}
+
+model Invoice {
+  id          String   @id @default(uuid())
+  patientId   String
+  patient     Patient  @relation(fields: [patientId], references: [id])
+  
+  amount      Float
+  status      String // UNPAID, PAID, PARTIAL
+  items       String? // JSON breakdown
+  createdAt   DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  action    String
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  timestamp DateTime @default(now())
+  details   String?
+}
